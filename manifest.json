@@ -1,0 +1,21 @@
+{
+  "name": "Taboo Online",
+  "short_name": "Taboo",
+  "start_url": "./gemini.html",
+  "display": "fullscreen",
+  "background_color": "#000000",
+  "theme_color": "#ff9f43",
+  "orientation": "portrait",
+  "icons": [
+    {
+      "src": "icona-192.png",
+      "type": "image/png",
+      "sizes": "192x192"
+    },
+    {
+      "src": "icona-512.png",
+      "type": "image/png",
+      "sizes": "512x512"
+    }
+  ]
+}

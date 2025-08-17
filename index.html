@@ -1,0 +1,562 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Taboo Online</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&family=Montserrat:wght@700;800&display=swap" rel="stylesheet">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Aggiunta di jQuery, necessario per lo script dello sfondo -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jquery/3.6.0/jquery.min.js"></script>
+    <style>
+        :root {
+            --scoreboard-width: 320px;
+        }
+        body {
+            font-family: 'Poppins', sans-serif;
+            color: #ffffff;
+            height: 100vh;
+            overflow: hidden;
+            background-color: #000000; /* Colore di fallback */
+        }
+        
+        /* Stile per il div dello sfondo */
+        #gradient {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: -1; /* Posiziona il div dietro a tutto il resto */
+        }
+
+        #game-screen {
+            position: relative;
+            height: 100vh;
+            width: 100vw;
+        }
+        #scoreboard {
+            position: fixed;
+            left: 2rem;
+            top: 50%;
+            transform: translateY(-50%);
+            width: var(--scoreboard-width);
+            height: auto;
+            max-height: 90vh;
+            z-index: 10;
+        }
+        #main-game-area {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 100%;
+            display: flex;
+            justify-content: center;
+        }
+        /* Layout per schermi piccoli (mobile) */
+        @media (max-width: 1024px) {
+            body { 
+                height: auto; 
+                min-height: 100vh; 
+                overflow: auto; 
+                /* NUOVO: Sfondo a gradiente statico per mobile */
+                background: linear-gradient(135deg, #87CEEB 0%, #B0C4DE 100%);
+            }
+            #gradient { display: none; } /* Nasconde l'animazione su mobile per performance */
+            #game-screen { position: static; height: auto; display: flex; flex-direction: column; padding: 1rem; }
+            #scoreboard {
+                order: 2;
+                position: static;
+                width: 100%;
+                margin-top: 2rem;
+                transform: none;
+                max-height: none;
+            }
+            #main-game-area {
+                order: 1;
+                position: static;
+                width: 100%;
+                transform: none;
+                padding-top: 5rem;
+            }
+        }
+        .card {
+            font-family: 'Montserrat', sans-serif;
+            border-radius: 20px;
+            padding: 2rem;
+            width: 100%;
+            max-width: 400px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            gap: 1.5rem;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.2);
+            border: 4px solid rgba(255, 255, 255, 0.7);
+            min-height: 450px;
+            background-color: rgba(0, 0, 0, 0.5); /* Sfondo semi-trasparente per leggibilità */
+            backdrop-filter: blur(8px);
+        }
+        .main-word {
+            font-size: 2.4rem;
+            font-weight: 800;
+            border-bottom: 4px solid;
+            padding-bottom: 1rem;
+            text-align: center;
+            word-break: break-word;
+            line-height: 1.2;
+        }
+        .forbidden-words li {
+            font-family: 'Poppins', sans-serif;
+            font-size: 1.3rem;
+            text-align: center;
+            padding: 0.3rem 0;
+            font-weight: 600;
+        }
+        .timer-container {
+            width: 100px;
+            height: 100px;
+        }
+        .timer-progress-bar {
+            fill: none;
+            stroke: #ff9f43;
+            stroke-width: 8;
+            stroke-linecap: round;
+            transition: stroke-dashoffset 1s linear;
+        }
+        .timer-text {
+            font-family: 'Montserrat', sans-serif;
+            font-size: 2.5rem;
+            font-weight: 700;
+        }
+        .timer-bg {
+            background-color: white;
+            box-shadow: inset 0 0 10px rgba(0,0,0,0.2);
+        }
+        .action-button {
+            padding: 1rem 2.5rem;
+            font-size: 1.2rem;
+            font-weight: 700;
+            font-family: 'Montserrat', sans-serif;
+            border-radius: 50px;
+            border: 2px solid rgba(255, 255, 255, 0.5);
+            transition: all 0.2s ease;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            box-shadow: 0 5px 20px rgba(0,0,0,0.25);
+        }
+        .action-button:hover {
+            transform: translateY(-4px) scale(1.03);
+            box-shadow: 0 8px 25px rgba(0,0,0,0.3);
+        }
+        .btn-skip { background: linear-gradient(45deg, #6c7a89, #4b5563); }
+        .btn-correct { background: linear-gradient(45deg, #43a047, #2e7d32); }
+        
+        .utility-button {
+             background-color: #ff9f43;
+             box-shadow: 0 5px 20px rgba(255, 159, 67, 0.4);
+        }
+        .utility-button:hover {
+            transform: scale(1.05);
+            box-shadow: 0 8px 25px rgba(255, 159, 67, 0.6);
+        }
+        .hidden { display: none !important; }
+        
+        .setup-container, .panel {
+            background-color: rgba(0, 0, 0, 0.5); /* Sfondo semi-trasparente */
+            backdrop-filter: blur(8px);
+            border-radius: 20px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+        }
+        .reset-btn {
+            position: fixed;
+            top: 2rem;
+            right: 2rem;
+            background-color: #c62828;
+            border: 2px solid rgba(255,255,255,0.3);
+            font-family: 'Montserrat', sans-serif;
+            z-index: 20;
+        }
+        .reset-btn:hover {
+            background-color: #e53935;
+            transform: scale(1.05);
+        }
+    </style>
+</head>
+<body>
+    <!-- Div per lo sfondo animato -->
+    <div id="gradient"></div>
+
+    <!-- Schermata di Setup Iniziale -->
+    <div id="setup-screen" class="w-full h-full flex items-center justify-center p-4">
+        <div class="setup-container w-full max-w-lg text-center p-10">
+            <h1 class="text-5xl font-extrabold mb-8 text-white" style="font-family: 'Montserrat', sans-serif;">TABOO</h1>
+            <div class="mb-6">
+                <label for="num-teams" class="block text-lg mb-2">Quante squadre giocano?</label>
+                <input type="number" id="num-teams" min="2" value="2" class="w-40 p-2 text-center rounded-lg bg-gray-700 text-white border-2 border-gray-600 focus:outline-none focus:border-orange-400">
+            </div>
+            <div id="team-names-container" class="mb-6"></div>
+            <div class="mb-8">
+                <label for="file-input" class="block text-lg mb-2">Carica il tuo file di carte (.txt)</label>
+                <input type="file" id="file-input" accept=".txt" class="block w-full text-sm text-gray-300
+                  file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0
+                  file:text-sm file:font-semibold file:bg-orange-50 file:text-orange-500
+                  hover:file:bg-orange-100 cursor-pointer">
+                <p id="file-status" class="text-sm text-gray-300 mt-2 h-5"></p>
+            </div>
+            <button id="start-game-btn" class="bg-green-500 hover:bg-green-600 text-white font-bold py-3 px-8 rounded-full text-xl transition duration-300 disabled:bg-gray-500 disabled:cursor-not-allowed" disabled>Inizia Partita</button>
+        </div>
+    </div>
+
+    <!-- Schermata di Gioco Principale -->
+    <div id="game-screen" class="hidden">
+        <button id="reset-game-btn" class="reset-btn text-white font-bold py-3 px-6 rounded-full text-md transition duration-300">RESET</button>
+        
+        <!-- Colonna Punteggio -->
+        <div id="scoreboard" class="panel flex flex-col items-center">
+            <h2 class="text-4xl font-bold mb-6 text-white p-6" style="font-family: 'Montserrat', sans-serif;">Punteggio</h2>
+            <div id="scores-container" class="w-full space-y-4 overflow-y-auto p-2 px-6 pb-6">
+                <!-- I punteggi delle squadre verranno inseriti qui -->
+            </div>
+        </div>
+
+        <!-- Area di Gioco Centrale -->
+        <div id="main-game-area">
+            <div class="flex flex-col items-center justify-center relative w-full max-w-lg">
+                <div id="turn-indicator" class="absolute -top-24 text-3xl font-bold bg-black/30 px-6 py-3 rounded-lg" style="font-family: 'Montserrat', sans-serif;"></div>
+                
+                <div id="game-elements" class="hidden flex flex-col items-center justify-center">
+                    <div id="card" class="card mb-6">
+                        <div class="main-word" id="main-word-display"></div>
+                        <div class="forbidden-words">
+                            <ul id="forbidden-words-display"></ul>
+                        </div>
+                    </div>
+                    <div class="timer-container relative">
+                        <div class="timer-bg absolute w-full h-full rounded-full"></div>
+                        <svg class="absolute w-full h-full" style="transform: rotate(-90deg);" viewBox="0 0 100 100">
+                            <circle class="timer-progress-bar" cx="50" cy="50" r="46"></circle>
+                        </svg>
+                        <div id="timer-text" class="timer-text text-orange-500 absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2"></div>
+                    </div>
+                    <div id="action-buttons" class="flex items-center justify-center gap-6 mt-6">
+                        <button id="skip-btn" class="action-button btn-skip">Passa</button>
+                        <button id="correct-btn" class="action-button btn-correct">Corretta!</button>
+                    </div>
+                </div>
+                
+                <div id="turn-controls" class="flex flex-col items-center gap-4">
+                    <button id="start-turn-btn" class="utility-button text-white font-bold py-4 px-10 rounded-full text-2xl transition duration-300">AVVIA TURNO</button>
+                    <button id="end-turn-btn" class="utility-button text-white font-bold py-3 px-8 rounded-full text-xl transition duration-300">SALTA TURNO</button>
+                </div>
+                <p id="end-game-message" class="hidden text-3xl mt-8 font-bold">Complimenti! Avete esaurito tutte le carte!</p>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Script per lo sfondo a gradiente
+        $(document).ready(function() {
+            var colors = new Array(
+                [62, 35, 255], [60, 255, 60], [255, 35, 98], [45, 175, 230], [255, 0, 255], [255, 128, 0]
+            );
+
+            var step = 0;
+            var colorIndices = [0, 1, 2, 3];
+            var gradientSpeed = 0.001;
+
+            function updateGradient() {
+                var c0_0 = colors[colorIndices[0]];
+                var c0_1 = colors[colorIndices[1]];
+                var c1_0 = colors[colorIndices[2]];
+                var c1_1 = colors[colorIndices[3]];
+
+                var istep = 1 - step;
+                var r1 = Math.round(istep * c0_0[0] + step * c0_1[0]);
+                var g1 = Math.round(istep * c0_0[1] + step * c0_1[1]);
+                var b1 = Math.round(istep * c0_0[2] + step * c0_1[2]);
+                var color1 = "rgb(" + r1 + "," + g1 + "," + b1 + ")";
+
+                var r2 = Math.round(istep * c1_0[0] + step * c1_1[0]);
+                var g2 = Math.round(istep * c1_0[1] + step * c1_1[1]);
+                var b2 = Math.round(istep * c1_0[2] + step * c1_1[2]);
+                var color2 = "rgb(" + r2 + "," + g2 + "," + b2 + ")";
+
+                $('#gradient').css({
+                    background: "-webkit-gradient(linear, left top, right top, from(" + color1 + "), to(" + color2 + "))"
+                }).css({
+                    background: "-moz-linear-gradient(left, " + color1 + " 0%, " + color2 + " 100%)"
+                }).css({
+                    background: "linear-gradient(to right, " + color1 + " 0%, " + color2 + " 100%)"
+                });
+
+                step += gradientSpeed;
+                if (step >= 1) {
+                    step %= 1;
+                    colorIndices[0] = colorIndices[1];
+                    colorIndices[2] = colorIndices[3];
+
+                    colorIndices[1] = (colorIndices[1] + Math.floor(1 + Math.random() * (colors.length - 1))) % colors.length;
+                    colorIndices[3] = (colorIndices[3] + Math.floor(1 + Math.random() * (colors.length - 1))) % colors.length;
+                }
+            }
+            setInterval(updateGradient, 10);
+        });
+
+
+        // Script del gioco Taboo
+        document.addEventListener('DOMContentLoaded', () => {
+            // Elementi del DOM
+            const setupScreen = document.getElementById('setup-screen');
+            const gameScreen = document.getElementById('game-screen');
+            const numTeamsInput = document.getElementById('num-teams');
+            const teamNamesContainer = document.getElementById('team-names-container');
+            const fileInput = document.getElementById('file-input');
+            const fileStatus = document.getElementById('file-status');
+            const startGameBtn = document.getElementById('start-game-btn');
+            const resetGameBtn = document.getElementById('reset-game-btn');
+            const scoresContainer = document.getElementById('scores-container');
+            const turnIndicator = document.getElementById('turn-indicator');
+            const card = document.getElementById('card');
+            const mainWordDisplay = document.getElementById('main-word-display');
+            const forbiddenWordsDisplay = document.getElementById('forbidden-words-display');
+            const timerText = document.getElementById('timer-text');
+            const timerProgressBar = document.querySelector('.timer-progress-bar');
+            const gameElements = document.getElementById('game-elements');
+            const skipBtn = document.getElementById('skip-btn');
+            const correctBtn = document.getElementById('correct-btn');
+            const turnControls = document.getElementById('turn-controls');
+            const startTurnBtn = document.getElementById('start-turn-btn');
+            const endTurnBtn = document.getElementById('end-turn-btn');
+            const endGameMessage = document.getElementById('end-game-message');
+
+            // Stato del gioco
+            let teams = [];
+            let currentTeamIndex = 0;
+            let cards = [];
+            let availableCardIndices = [];
+            let timerInterval;
+            const TOTAL_TIME = 60;
+
+            const teamColors = [
+                { bg: 'bg-yellow-400', text: 'text-gray-800', accent: 'text-yellow-400' },
+                { bg: 'bg-teal-400', text: 'text-gray-800', accent: 'text-teal-400' },
+                { bg: 'bg-sky-400', text: 'text-gray-800', accent: 'text-sky-400' },
+                { bg: 'bg-rose-400', text: 'text-gray-800', accent: 'text-rose-400' },
+                { bg: 'bg-indigo-400', text: 'text-gray-100', accent: 'text-indigo-400' },
+                { bg: 'bg-lime-400', text: 'text-gray-800', accent: 'text-lime-400' },
+            ];
+
+            function initializeSetupScreen() {
+                fileStatus.textContent = 'Nessun file selezionato.';
+                numTeamsInput.value = 2;
+                numTeamsInput.dispatchEvent(new Event('input'));
+            }
+
+            numTeamsInput.addEventListener('input', () => {
+                const num = parseInt(numTeamsInput.value) || 0;
+                teamNamesContainer.innerHTML = '';
+                for (let i = 0; i < num; i++) {
+                    teamNamesContainer.innerHTML += `
+                        <div class="mb-2">
+                            <input type="text" placeholder="Nome Squadra ${i + 1}" class="team-name-input w-64 p-2 rounded-lg bg-gray-700 text-white border-2 border-gray-600 focus:outline-none focus:border-orange-400" required>
+                        </div>
+                    `;
+                }
+            });
+
+            fileInput.addEventListener('change', (event) => {
+                const file = event.target.files[0];
+                if (!file) {
+                    fileStatus.textContent = 'Nessun file selezionato.';
+                    fileStatus.classList.remove('text-green-400', 'text-red-500');
+                    startGameBtn.disabled = true;
+                    return;
+                }
+                const reader = new FileReader();
+                reader.onload = (e) => {
+                    try {
+                        parseCardFile(e.target.result);
+                        fileStatus.textContent = `${file.name} caricato (${cards.length} carte trovate).`;
+                        fileStatus.classList.remove('text-red-500');
+                        fileStatus.classList.add('text-green-400');
+                        startGameBtn.disabled = false;
+                    } catch (error) {
+                         fileStatus.textContent = `Errore nel formato del file: ${error.message}`;
+                         fileStatus.classList.add('text-red-500');
+                         cards = [];
+                         startGameBtn.disabled = true;
+                    }
+                };
+                reader.readAsText(file);
+            });
+
+            function parseCardFile(fileContent) {
+                const parsedCards = [];
+                const lines = fileContent.split('\n').filter(line => line.trim() !== '');
+                lines.forEach((line, index) => {
+                    let trimmedLine = line.trim();
+                    if (trimmedLine.startsWith(';') && trimmedLine.endsWith(';')) {
+                        trimmedLine = trimmedLine.slice(1, -1);
+                    }
+                    const parts = trimmedLine.split(/[,;]/).map(part => part.trim().replace(/^"|"$/g, ''));
+                    if (parts.length >= 5) {
+                        parsedCards.push({ word: parts[0], forbidden: parts.slice(1, 5) });
+                    } else {
+                        throw new Error(`La riga ${index + 1} non ha il formato corretto.`);
+                    }
+                });
+                if (parsedCards.length === 0) throw new Error("Nessuna carta valida trovata.");
+                cards = parsedCards;
+            }
+
+            function resetGame() {
+                clearInterval(timerInterval);
+                gameScreen.classList.add('hidden');
+                setupScreen.classList.remove('hidden');
+                teams = [];
+                currentTeamIndex = 0;
+                cards = [];
+                availableCardIndices = [];
+                scoresContainer.innerHTML = '';
+                gameElements.classList.add('hidden');
+                turnControls.classList.remove('hidden');
+                endGameMessage.classList.add('hidden');
+                fileInput.value = '';
+                startGameBtn.disabled = true;
+                initializeSetupScreen();
+            }
+
+            startGameBtn.addEventListener('click', () => {
+                const teamNameInputs = document.querySelectorAll('.team-name-input');
+                teams = Array.from(teamNameInputs).map((input, index) => ({
+                    name: input.value.trim() || `Squadra ${index + 1}`,
+                    score: 0,
+                    color: teamColors[index % teamColors.length]
+                }));
+                if (teams.length < 2) {
+                    fileStatus.textContent = "Devono esserci almeno 2 squadre.";
+                    fileStatus.classList.add('text-red-500');
+                    return;
+                }
+                availableCardIndices = Array.from(Array(cards.length).keys());
+                setupScreen.classList.add('hidden');
+                gameScreen.classList.remove('hidden');
+                renderScoreboard();
+                prepareNextTurn();
+            });
+
+            function renderScoreboard() {
+                scoresContainer.innerHTML = '';
+                teams.forEach((team, index) => {
+                    const scoreEl = document.createElement('div');
+                    scoreEl.className = `p-3 rounded-lg transition-all duration-300 ${index === currentTeamIndex ? 'bg-white/10 scale-105' : 'bg-black/20'}`;
+                    scoreEl.innerHTML = `
+                        <h3 class="text-xl font-bold ${team.color.accent}" style="font-family: 'Montserrat', sans-serif;">${team.name}</h3>
+                        <div class="flex items-center justify-center mt-2">
+                            <button class="score-adjust-btn w-8 h-8 rounded-full text-xl flex items-center justify-center bg-white/5 hover:bg-white/10" data-team="${index}" data-amount="-1">-</button>
+                            <span class="score-display text-4xl font-bold mx-3 text-white">${team.score}</span>
+                            <button class="score-adjust-btn w-8 h-8 rounded-full text-xl flex items-center justify-center bg-white/5 hover:bg-white/10" data-team="${index}" data-amount="1">+</button>
+                        </div>
+                    `;
+                    scoresContainer.appendChild(scoreEl);
+                });
+            }
+            
+            scoresContainer.addEventListener('click', (e) => {
+                if (e.target.matches('.score-adjust-btn')) {
+                    const teamIndex = parseInt(e.target.dataset.team);
+                    const amount = parseInt(e.target.dataset.amount);
+                    teams[teamIndex].score += amount;
+                    renderScoreboard();
+                }
+            });
+
+            function drawNewCard() {
+                if (availableCardIndices.length === 0) {
+                    endGame();
+                    return false;
+                }
+                const randomIndex = Math.floor(Math.random() * availableCardIndices.length);
+                const cardIndex = availableCardIndices.splice(randomIndex, 1)[0];
+                const newCard = cards[cardIndex];
+                mainWordDisplay.textContent = newCard.word;
+                forbiddenWordsDisplay.innerHTML = newCard.forbidden.map(w => `<li>${w}</li>`).join('');
+                return true;
+            }
+
+            function startTurn() {
+                turnIndicator.classList.add('hidden');
+                gameElements.classList.remove('hidden');
+                turnControls.classList.add('hidden'); // Nasconde entrambi i pulsanti di controllo
+                if (!drawNewCard()) return;
+                let timeLeft = TOTAL_TIME;
+                updateTimerDisplay(timeLeft);
+                timerInterval = setInterval(() => {
+                    timeLeft--;
+                    updateTimerDisplay(timeLeft);
+                    if (timeLeft <= 0) {
+                        endTurn(true); // Passa un flag per indicare che è finito per tempo
+                    }
+                }, 1000);
+            }
+
+            function endTurn(isTimeUp = false) {
+                clearInterval(timerInterval);
+                if (!isTimeUp) { // Se non è finito per tempo, è stato cliccato "SALTA TURNO"
+                    // Non c'è bisogno di fare nulla qui, il turno passa al prossimo
+                }
+                gameElements.classList.add('hidden');
+                currentTeamIndex = (currentTeamIndex + 1) % teams.length;
+                prepareNextTurn();
+            }
+
+            function prepareNextTurn() {
+                renderScoreboard();
+                const nextTeam = teams[currentTeamIndex];
+                turnIndicator.textContent = `Turno di: ${nextTeam.name}`;
+                turnIndicator.className = `absolute -top-24 text-3xl font-bold bg-black/30 px-6 py-3 rounded-lg ${nextTeam.color.accent}`;
+                turnIndicator.classList.remove('hidden');
+                turnControls.classList.remove('hidden'); // Mostra i controlli del turno
+                card.className = `card mb-6 ${nextTeam.color.bg} ${nextTeam.color.text}`;
+                mainWordDisplay.style.borderColor = 'currentColor';
+                updateTimerDisplay(TOTAL_TIME);
+            }
+
+            function updateTimerDisplay(timeLeft) {
+                timerText.textContent = timeLeft;
+                const progress = timeLeft / TOTAL_TIME;
+                const circumference = 2 * Math.PI * 46;
+                const offset = circumference * (1 - progress);
+                timerProgressBar.style.strokeDasharray = circumference;
+                timerProgressBar.style.strokeDashoffset = offset;
+            }
+
+            function endGame() {
+                clearInterval(timerInterval);
+                gameElements.classList.add('hidden');
+                turnControls.classList.add('hidden');
+                endGameMessage.classList.remove('hidden');
+            }
+
+            correctBtn.addEventListener('click', () => {
+                teams[currentTeamIndex].score++;
+                renderScoreboard();
+                drawNewCard();
+            });
+
+            skipBtn.addEventListener('click', () => {
+                drawNewCard();
+            });
+
+            resetGameBtn.addEventListener('click', resetGame);
+            startTurnBtn.addEventListener('click', startTurn);
+            endTurnBtn.addEventListener('click', () => endTurn(false));
+            
+            initializeSetupScreen();
+        });
+    </script>
+</body>
+</html>
